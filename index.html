@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>導線截面與電子流動物理模擬（國中理化版）</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    /* 自訂滑桿樣式 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #e2e8f0;
+      height: 8px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #0284c7;
+      cursor: pointer;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.25);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      background: #0369a1;
+    }
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 8.2;
+      min-height: 250px;
+      max-height: 390px;
+    }
+    .chart-container {
+      position: relative;
+      width: 100%;
+      height: 175px;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 0.75rem;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-sky-100 selection:text-sky-900">
+
+  <!-- 主容器 -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4">
+
+    <!-- 頂部標題與精簡數據列 -->
+    <header class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-700 text-xs font-semibold">
+            <span class="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse"></span>
+            國中理化互動模擬
+          </span>
+          <span class="text-xs text-slate-500">歐姆定律 I = V / R ・ 電流定義 I = Q / t</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+          導線截面與電子流動模擬
+        </h1>
+      </div>
+
+      <!-- 頂部精簡數據列 -->
+      <div class="grid grid-cols-3 gap-2.5 sm:gap-3 lg:min-w-[460px]">
+        <!-- 每秒通過電子數 -->
+        <div class="bg-white rounded-xl shadow-sm border border-sky-200/80 px-3 py-2 flex flex-col justify-between">
+          <div class="text-[11px] font-bold text-sky-700">每秒通過電子數</div>
+          <div class="mt-0.5 flex items-baseline gap-1">
+            <span id="dashRate" class="text-xl sm:text-2xl font-bold font-mono text-sky-900">0.0</span>
+            <span class="text-[11px] font-semibold text-sky-700">顆/秒</span>
+          </div>
+          <div class="text-[10px] text-sky-600/90">反映 I = Q / t</div>
+        </div>
+
+        <!-- 電流 I -->
+        <div class="bg-white rounded-xl shadow-sm border border-rose-200/80 px-3 py-2 flex flex-col justify-between">
+          <div class="text-[11px] font-bold text-rose-600">電流 I</div>
+          <div id="dashCurrent" class="mt-0.5 text-xl sm:text-2xl font-bold font-mono text-rose-700">3.00 <span class="text-xs font-semibold">A</span></div>
+          <div class="text-[10px] text-rose-500 font-medium">I = V / R</div>
+        </div>
+
+        <!-- 電阻 R -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 px-3 py-2 flex flex-col justify-between">
+          <div class="text-[11px] font-bold text-slate-600">電阻 R</div>
+          <div id="dashResistance" class="mt-0.5 text-xl sm:text-2xl font-bold font-mono text-slate-900">2.0 <span class="text-xs font-semibold">Ω</span></div>
+          <div id="dashResistanceDesc" class="text-[10px] text-slate-500 truncate">銅・1.0x 標準</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 主要工作區：左側畫布與即時折線圖、右側控制面板 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- 左側區域 (8 欄)：導線模擬動畫 + 下方即時折線圖 -->
+      <div class="lg:col-span-8 space-y-4">
+
+        <!-- 模擬畫布卡片 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-3.5 sm:p-4">
+          <!-- 畫布頂部工具與圖例列 -->
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-2">
+              <span id="modeBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold bg-sky-100 text-sky-800">
+                課本示意模式
+              </span>
+              <span id="flowSummary" class="text-xs font-semibold text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-md border border-slate-200/70">
+                電子向右流動 → ｜ ← 電流向左
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+              <span class="inline-flex items-center gap-1">
+                <span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>
+                電子
+              </span>
+              <span class="inline-flex items-center gap-1">
+                <span class="w-2.5 h-2.5 rounded-full bg-sky-700 inline-block"></span>
+                通過截面
+              </span>
+              <span id="legendAtom" class="hidden inline-flex items-center gap-1">
+                <span class="w-2.5 h-2.5 rounded-full bg-slate-300 border border-slate-400 inline-block"></span>
+                金屬原子
+              </span>
+              <!-- 微觀模式專屬：追蹤單一電子軌跡 -->
+              <label id="traceToggleWrap" class="hidden inline-flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-orange-700 bg-orange-50 px-2 py-0.5 rounded-md border border-orange-200 select-none">
+                <input id="chkTrace" type="checkbox" class="w-3.5 h-3.5 rounded text-orange-600 focus:ring-orange-500 border-orange-300" />
+                <span>追蹤單一電子軌跡</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- HTML5 Canvas 導線模擬畫布 -->
+          <div class="canvas-container bg-white border border-slate-100 rounded-xl overflow-hidden">
+            <canvas id="simCanvas"></canvas>
+          </div>
+        </section>
+
+        <!-- 下方即時折線圖卡片 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-3.5 sm:p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                每秒通過電子數 即時折線圖
+                <span class="text-xs font-normal text-slate-500">（最近 30 秒，調整變因會自動標記虛線）</span>
+              </h2>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button id="btnPlayPause" type="button"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white hover:bg-sky-700 active:scale-95 transition shadow-sm">
+                <svg id="iconPause" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+                  <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
+                </svg>
+                <svg id="iconPlay" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 20 20">
+                  <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+                </svg>
+                <span id="txtPlayPause">暫停</span>
+              </button>
+
+              <button id="btnClearChart" type="button"
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 active:scale-95 transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                清除圖表
+              </button>
+            </div>
+          </div>
+
+          <div class="chart-container bg-slate-50/50 border border-slate-100 rounded-xl overflow-hidden">
+            <canvas id="chartCanvas"></canvas>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- 右側：互動控制面板 (4 欄) -->
+      <aside class="lg:col-span-4 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-5">
+        <!-- 模式切換 -->
+        <div class="space-y-2">
+          <label class="text-xs font-bold text-slate-500 uppercase tracking-wider">教學模式切換</label>
+          <div class="grid grid-cols-2 p-1 bg-slate-100 rounded-xl" role="tablist">
+            <button id="btnModeTextbook" type="button"
+              class="px-3 py-2 text-sm font-bold rounded-lg transition-all duration-200 bg-white text-sky-700 shadow-sm">
+              課本示意
+            </button>
+            <button id="btnModeMicro" type="button"
+              class="px-3 py-2 text-sm font-bold rounded-lg transition-all duration-200 text-slate-600 hover:text-slate-900">
+              微觀阻礙
+            </button>
+          </div>
+        </div>
+
+        <!-- 1. 外加電壓（電池推力） -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="sliderVoltage" class="text-sm font-bold text-slate-700">外加電壓（電池推力）</label>
+            <span id="lblVoltage" class="px-2.5 py-0.5 rounded-lg bg-amber-50 text-amber-800 font-mono text-sm font-bold border border-amber-200/70">6.0 V</span>
+          </div>
+          <input id="sliderVoltage" type="range" min="0" max="12" step="0.5" value="6.0" class="w-full" />
+          <div class="flex justify-between text-[11px] text-slate-400 font-mono">
+            <span>0 V</span>
+            <span>6 V</span>
+            <span>12 V</span>
+          </div>
+        </div>
+
+        <!-- 2. 導線粗細（截面積 A） -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-sm font-bold text-slate-700">導線粗細（截面積）</label>
+            <span id="lblThickTag" class="text-xs font-semibold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md">1.0x 標準</span>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button type="button" data-area="0.5"
+              class="thick-btn px-1.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition text-center">
+              0.5x
+              <span class="block text-[10px] font-normal text-slate-500 mt-0.5">細</span>
+            </button>
+            <button type="button" data-area="1.0"
+              class="thick-btn px-1.5 py-2 rounded-xl border-2 border-sky-600 bg-sky-50 text-sky-900 text-xs font-bold transition text-center">
+              1.0x
+              <span class="block text-[10px] font-medium text-sky-700 mt-0.5">標準</span>
+            </button>
+            <button type="button" data-area="1.5"
+              class="thick-btn px-1.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition text-center">
+              1.5x
+              <span class="block text-[10px] font-normal text-slate-500 mt-0.5">粗</span>
+            </button>
+            <button type="button" data-area="2.0"
+              class="thick-btn px-1.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition text-center">
+              2.0x
+              <span class="block text-[10px] font-normal text-slate-500 mt-0.5">特粗</span>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            改變粗細<strong>不會改變單顆電子流速</strong>，但截面積變大時，通道內的電子總數會等比例增加，因此每秒通過量與電流隨之變大。
+          </p>
+        </div>
+
+        <!-- 3. 金屬材質 -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-sm font-bold text-slate-700">金屬材質（阻礙程度）</label>
+            <span id="lblSpeedTag" class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">流速 1.0x</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-mat="Cu"
+              class="mat-btn px-2 py-2 rounded-xl border-2 border-sky-600 bg-sky-50 text-sky-900 text-sm font-bold transition text-center">
+              銅
+              <span class="block text-[10px] font-medium text-sky-700 mt-0.5">阻礙小</span>
+            </button>
+            <button type="button" data-mat="Al"
+              class="mat-btn px-2 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-semibold transition text-center">
+              鋁
+              <span class="block text-[10px] font-normal text-slate-500 mt-0.5">阻礙中</span>
+            </button>
+            <button type="button" data-mat="Fe"
+              class="mat-btn px-2 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-semibold transition text-center">
+              鐵
+              <span class="block text-[10px] font-normal text-slate-500 mt-0.5">阻礙大</span>
+            </button>
+          </div>
+          <p id="matHint" class="text-[11px] text-slate-600 bg-slate-50 rounded-lg p-2 border border-slate-200/60 leading-relaxed">
+            <strong>銅：</strong>原子阻礙小、碰撞很少，電子前進最順暢快速。
+          </p>
+        </div>
+
+        <!-- 4. 一鍵反轉電源方向 -->
+        <div class="pt-1 border-t border-slate-100">
+          <button id="btnPolarity" type="button"
+            class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 active:scale-[0.98] transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+            </svg>
+            一鍵反轉電源方向（電子流 ⇄ 電流）
+          </button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- 國中理化重點整理區 -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+      <article class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4">
+        <h3 class="text-sm font-bold text-slate-900 mb-1.5 flex items-center gap-2">
+          <span class="w-5 h-5 rounded-md bg-rose-100 text-rose-600 flex items-center justify-center text-xs font-bold">1</span>
+          電子流與電流方向相反
+        </h3>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          導線中真正移動的是帶負電的<strong>電子</strong>（由負極流向正極）；而習慣定義的<strong>電流</strong>方向（由正極流向負極），永遠與電子流動方向相反。
+        </p>
+      </article>
+
+      <article class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4">
+        <h3 class="text-sm font-bold text-slate-900 mb-1.5 flex items-center gap-2">
+          <span class="w-5 h-5 rounded-md bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-bold">2</span>
+          粗細改變數量，電壓改變快慢
+        </h3>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          將粗細從 1.0x 調到 2.0x，單顆電子速度不變，但通道內電子數變成 2 倍，每秒通過量與電流 <strong>I</strong> 也變成 2 倍（電阻 <strong>R</strong> 減半）。
+        </p>
+      </article>
+
+      <article class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4">
+        <h3 class="text-sm font-bold text-slate-900 mb-1.5 flex items-center gap-2">
+          <span class="w-5 h-5 rounded-md bg-amber-100 text-amber-700 flex items-center justify-center text-xs font-bold">3</span>
+          金屬阻礙越多，電子流速越慢
+        </h3>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          切換到<strong>「微觀阻礙」</strong>模式觀察銅、鋁、鐵：原子阻礙越多、碰撞越頻繁，電子整體往前推進就越慢，折線圖上的每秒通過量也會明顯下降。
+        </p>
+      </article>
+    </section>
+
+  </div>
+
+  <!-- 核心模擬與即時折線圖腳本 -->
+  <script>
+    (function () {
+      'use strict';
+
+      // ==========================================
+      // 1. 物理與材質常數（國中理化精確比例）
+      // ==========================================
+      const BASE_RESISTANCE = 2.0;        // 銅、1.0x 標準粗細 = 2.0 Ω
+      const BASE_ELECTRON_COUNT = 24;     // 1.0x 標準粗細時的總電子數（截面區同時約 5 顆）
+      const RATE_WINDOW_SEC = 2.0;        // 2 秒滑動時間視窗計算「每秒通過電子數」
+      const CHART_WINDOW_SEC = 30.0;      // 折線圖顯示最近 30 秒
+
+      const MATERIALS = {
+        Cu: {
+          name: '銅',
+          conductivity: 1.0,    // 導電係數 1.0 (R ∝ 1 / (A × conductivity))
+          collisionProb: 0.08,
+          atomRadius: 7.0,
+          speedLabel: '流速 1.0x',
+          speedBadgeClass: 'text-emerald-700 bg-emerald-50',
+          hint: '<strong>銅：</strong>原子阻礙小、碰撞很少，電子前進最順暢快速。'
+        },
+        Al: {
+          name: '鋁',
+          conductivity: 0.6,    // 導電係數 0.6
+          collisionProb: 0.34,
+          atomRadius: 9.0,
+          speedLabel: '流速 0.6x',
+          speedBadgeClass: 'text-amber-700 bg-amber-50',
+          hint: '<strong>鋁：</strong>原子阻礙中等、碰撞較多，電子前進速度明顯變慢。'
+        },
+        Fe: {
+          name: '鐵',
+          conductivity: 0.2,    // 導電係數 0.2
+          collisionProb: 0.78,
+          atomRadius: 11.2,
+          speedLabel: '流速 0.2x',
+          speedBadgeClass: 'text-rose-700 bg-rose-50',
+          hint: '<strong>鐵：</strong>原子阻礙大、碰撞非常頻繁（橘色閃光），電子前進非常緩慢。'
+        }
+      };
+
+      const AREA_LABELS = {
+        0.5: '0.5x 細',
+        1.0: '1.0x 標準',
+        1.5: '1.5x 粗',
+        2.0: '2.0x 特粗'
+      };
+
+      // ==========================================
+      // 2. 應用程式狀態
+      // ==========================================
+      const state = {
+        mode: 'textbook',     // 'textbook' | 'micro'
+        voltage: 6.0,         // 0 ~ 12 V
+        materialKey: 'Cu',    // 'Cu' | 'Al' | 'Fe'
+        areaMult: 1.0,        // 0.5 | 1.0 | 1.5 | 2.0
+        polarity: 1,          // 1: 電子向右、電流向左; -1: 電子向左、電流向右
+        isPlaying: true,
+        traceSingle: false,   // 微觀模式追蹤單一電子軌跡
+        simTime: 0,           // 模擬累積時間（秒，暫停時不增加）
+        crossFlash: 0,        // 截面通過微光回饋
+        currentRate: 0        // 即時每秒通過電子數（顆/秒）
+      };
+
+      // 2 秒滑動視窗穿越紀錄與 30 秒折線圖歷史資料
+      let crossingEvents = [];  // { t: simTime, sign: +1 | -1 }
+      let chartPoints = [];     // { t: simTime, rate: number }
+      let chartMarkers = [];    // { t: simTime, label: string }
+      let lastSampleTime = 0;
+
+      // ==========================================
+      // 3. DOM 元素參照
+      // ==========================================
+      const simCanvas = document.getElementById('simCanvas');
+      const ctx = simCanvas.getContext('2d');
+      const chartCanvas = document.getElementById('chartCanvas');
+      const chartCtx = chartCanvas.getContext('2d');
+
+      const btnModeTextbook = document.getElementById('btnModeTextbook');
+      const btnModeMicro = document.getElementById('btnModeMicro');
+      const modeBadge = document.getElementById('modeBadge');
+      const flowSummary = document.getElementById('flowSummary');
+      const legendAtom = document.getElementById('legendAtom');
+      const traceToggleWrap = document.getElementById('traceToggleWrap');
+      const chkTrace = document.getElementById('chkTrace');
+
+      const btnPolarity = document.getElementById('btnPolarity');
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      const iconPause = document.getElementById('iconPause');
+      const iconPlay = document.getElementById('iconPlay');
+      const txtPlayPause = document.getElementById('txtPlayPause');
+      const btnClearChart = document.getElementById('btnClearChart');
+
+      const sliderVoltage = document.getElementById('sliderVoltage');
+      const lblVoltage = document.getElementById('lblVoltage');
+      const matButtons = document.querySelectorAll('.mat-btn');
+      const lblSpeedTag = document.getElementById('lblSpeedTag');
+      const matHint = document.getElementById('matHint');
+      const thickButtons = document.querySelectorAll('.thick-btn');
+      const lblThickTag = document.getElementById('lblThickTag');
+
+      const dashRate = document.getElementById('dashRate');
+      const dashCurrent = document.getElementById('dashCurrent');
+      const dashResistance = document.getElementById('dashResistance');
+      const dashResistanceDesc = document.getElementById('dashResistanceDesc');
+
+      // ==========================================
+      // 4. 物理計算與變因標記
+      // ==========================================
+      function addChartMarker(label) {
+        // 避免拖曳電壓滑桿時在同一秒內產生過多重疊標籤
+        const last = chartMarkers[chartMarkers.length - 1];
+        if (last && Math.abs(state.simTime - last.t) < 0.45) {
+          last.t = state.simTime;
+          last.label = label;
+        } else {
+          chartMarkers.push({ t: state.simTime, label });
+        }
+      }
+
+      function updatePhysics() {
+        const mat = MATERIALS[state.materialKey];
+        // 精確歐姆定律：R ∝ 1 / (A × 導電係數)
+        const R = BASE_RESISTANCE / (state.areaMult * mat.conductivity);
+        const I = state.voltage / R;
+
+        dashResistance.innerHTML = `${R.toFixed(2)} <span class="text-xs font-semibold">Ω</span>`;
+        dashResistanceDesc.textContent = `${mat.name}・${AREA_LABELS[state.areaMult]}`;
+        dashCurrent.innerHTML = `${I.toFixed(2)} <span class="text-xs font-semibold">A</span>`;
+
+        if (state.voltage === 0) {
+          flowSummary.textContent = state.mode === 'textbook'
+            ? '電壓 0 V：電子靜止 ｜ 電流 = 0 A'
+            : '電壓 0 V：電子原地熱振動 ｜ 電流 = 0 A';
+        } else if (state.polarity === 1) {
+          flowSummary.textContent = '電子向右流動 → ｜ ← 電流向左';
+        } else {
+          flowSummary.textContent = '← 電子向左流動 ｜ 電流向右 →';
+        }
+      }
+
+      // ==========================================
+      // 5. 3D 圓柱幾何與電子/原子粒子系統
+      // ==========================================
+      let cw = 800, ch = 410;
+      let chartW = 800, chartH = 175;
+      let wireGeom = {};
+      let electrons = [];
+      let atoms = [];
+      let collisionFlashes = [];
+      let tracePath = []; // 單一追蹤電子的歷史軌跡
+
+      function computeWireGeometry() {
+        // 導線圓柱視覺半徑嚴格依 √A 縮放
+        const baseRadius = Math.min(ch * 0.215, cw * 0.115);
+        const radiusY = Math.min(baseRadius * Math.sqrt(state.areaMult), ch * 0.31);
+        const radiusX = radiusY * 0.32;
+
+        const centerY = ch * 0.50;
+        const leftX = cw * 0.16;
+        const rightX = cw * 0.84;
+        const crossX = cw * 0.57;
+
+        wireGeom = {
+          leftX,
+          rightX,
+          width: rightX - leftX,
+          centerY,
+          radiusY,
+          radiusX,
+          crossX,
+          topY: centerY - radiusY,
+          bottomY: centerY + radiusY
+        };
+      }
+
+      function initAtoms() {
+        atoms = [];
+        const rows = Math.max(2, Math.round(3.5 * Math.sqrt(state.areaMult)));
+        const cols = 8;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const u = (c + 0.5) / cols;
+            const yNorm = ((r + 0.5) / rows) * 2 - 1;
+            atoms.push({
+              u,
+              y: yNorm * 0.78,
+              z: (Math.random() - 0.5) * 0.8,
+              phase: Math.random() * Math.PI * 2
+            });
+          }
+        }
+      }
+
+      function initElectrons() {
+        electrons = [];
+        collisionFlashes = [];
+        tracePath = [];
+
+        // 總電子數嚴格與截面積 A 成正比（0.5x -> 12顆, 1.0x -> 24顆, 1.5x -> 36顆, 2.0x -> 48顆）
+        const count = Math.round(BASE_ELECTRON_COUNT * state.areaMult);
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5)); // 黃金角確保 3D 圓柱截面均勻分布
+
+        for (let i = 0; i < count; i++) {
+          // 軸向位置均勻分佈
+          const u = (i + 0.5) / count;
+          // 圓柱截面內的極座標 (r, theta)，r ~ sqrt(均勻分布) 確保截面面積密度均勻
+          const r = 0.82 * Math.sqrt(((i * 7 + 3) % count + 0.5) / count);
+          const theta = i * goldenAngle;
+
+          const y = r * Math.sin(theta); // 垂直正規化座標 [-0.82, 0.82]
+          const z = r * Math.cos(theta); // 深度正規化座標 [-0.82, 0.82]
+
+          electrons.push({
+            u,
+            y,
+            z,
+            vx: 0,
+            vy: 0,
+            jitterPhase: Math.random() * Math.PI * 2,
+            cooldown: 0,
+            isTracked: i === Math.floor(count / 2) // 選取中間一顆作為追蹤目標
+          });
+        }
+      }
+
+      function resizeCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const simRect = simCanvas.parentElement.getBoundingClientRect();
+        cw = simRect.width;
+        ch = simRect.height;
+        simCanvas.width = Math.round(cw * dpr);
+        simCanvas.height = Math.round(ch * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        computeWireGeometry();
+
+        const chartRect = chartCanvas.parentElement.getBoundingClientRect();
+        chartW = chartRect.width;
+        chartH = chartRect.height;
+        chartCanvas.width = Math.round(chartW * dpr);
+        chartCanvas.height = Math.round(chartH * dpr);
+        chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      // ==========================================
+      // 6. 物理模擬更新與 2 秒滑動視窗計算
+      // ==========================================
+      function updateSimulation(dt) {
+        if (!state.isPlaying) return;
+
+        state.simTime += dt;
+
+        if (state.crossFlash > 0) {
+          state.crossFlash = Math.max(0, state.crossFlash - dt * 3.5);
+        }
+
+        for (let i = collisionFlashes.length - 1; i >= 0; i--) {
+          collisionFlashes[i].life -= dt * 3.5;
+          if (collisionFlashes[i].life <= 0) collisionFlashes.splice(i, 1);
+        }
+
+        const mat = MATERIALS[state.materialKey];
+        const { leftX, width, centerY, radiusY, crossX } = wireGeom;
+        const crossU = (crossX - leftX) / width;
+
+        // 單顆電子淨前進速度嚴格與 (電壓 V × 金屬導電係數) 成正比，與截面積 A 完全無關
+        // 以正規化軸向速度 (du/dt) 定義：6V 銅導線時每秒前進 0.25 倍導線長度 -> 1.0x(24顆) 約 6 顆/秒
+        const targetDuPerSec = 0.25 * (state.voltage / 6.0) * mat.conductivity * state.polarity;
+        const targetVxPx = targetDuPerSec * width;
+
+        if (state.mode === 'textbook') {
+          const du = targetDuPerSec * dt;
+          for (const e of electrons) {
+            const prevU = e.u;
+            e.u += du;
+            checkCrossing(prevU, e.u, crossU);
+
+            if (e.u > 1.0) e.u -= 1.0;
+            else if (e.u < 0.0) e.u += 1.0;
+          }
+        } else {
+          // 微觀阻礙模式
+          const hitDist = mat.atomRadius + 6.5;
+          for (const e of electrons) {
+            const prevU = e.u;
+            if (e.cooldown > 0) e.cooldown -= dt;
+
+            if (state.voltage === 0) {
+              // 電壓為 0V：原地隨機熱運動，無淨前進
+              e.vx = Math.sin(state.simTime * 9 + e.jitterPhase) * 16;
+              e.vy = Math.cos(state.simTime * 10 + e.jitterPhase) * 16;
+            } else {
+              // 水平速度平滑趨近該材質的精確目標前進流速
+              e.vx += (targetVxPx - e.vx) * Math.min(1, dt * 7.5);
+              e.vy *= Math.pow(0.22, dt);
+            }
+
+            let px = leftX + e.u * width + e.vx * dt;
+            let py = centerY + e.y * radiusY + e.vy * dt;
+
+            // 上下圓柱壁反彈
+            const maxY = radiusY * 0.85;
+            if (py < centerY - maxY) {
+              py = centerY - maxY;
+              e.vy = Math.abs(e.vy) * 0.7;
+            } else if (py > centerY + maxY) {
+              py = centerY + maxY;
+              e.vy = -Math.abs(e.vy) * 0.7;
+            }
+
+            // 與金屬原子碰撞檢測
+            if (state.voltage > 0 && e.cooldown <= 0) {
+              for (const atom of atoms) {
+                const ax = leftX + atom.u * width;
+                const ay = centerY + atom.y * radiusY;
+                if (Math.hypot(px - ax, py - ay) < hitDist) {
+                  if (Math.random() < mat.collisionProb) {
+                    e.vx = -state.polarity * (14 + Math.random() * 18);
+                    const deflectDir = py >= ay ? 1 : -1;
+                    e.vy = deflectDir * (48 + Math.random() * 48);
+                    e.cooldown = state.materialKey === 'Fe' ? 0.16 : 0.28;
+
+                    collisionFlashes.push({
+                      x: (px + ax) * 0.5,
+                      y: (py + ay) * 0.5,
+                      life: 1.0
+                    });
+                  } else {
+                    e.cooldown = 0.22;
+                  }
+                  break;
+                }
+              }
+            }
+
+            e.u = (px - leftX) / width;
+            e.y = (py - centerY) / radiusY;
+
+            if (state.voltage > 0) {
+              checkCrossing(prevU, e.u, crossU);
+            }
+
+            // 左右循環（若為追蹤電子，跨界時重置軌跡避免拉出貫穿線）
+            if (e.u > 1.0) {
+              e.u -= 1.0;
+              if (e.isTracked) tracePath = [];
+            } else if (e.u < 0.0) {
+              e.u += 1.0;
+              if (e.isTracked) tracePath = [];
+            }
+
+            // 記錄單一追蹤電子軌跡
+            if (e.isTracked && state.traceSingle) {
+              tracePath.push({ u: e.u, y: e.y });
+              if (tracePath.length > 90) tracePath.shift();
+            }
+          }
+        }
+
+        // 清除超過 2 秒視窗的舊穿越紀錄，計算即時「每秒通過電子數」
+        const cutoff = state.simTime - RATE_WINDOW_SEC;
+        while (crossingEvents.length > 0 && crossingEvents[0].t < cutoff) {
+          crossingEvents.shift();
+        }
+        let netPassed = 0;
+        for (const ev of crossingEvents) {
+          netPassed += ev.sign;
+        }
+        const effectiveWindow = Math.min(RATE_WINDOW_SEC, Math.max(0.25, state.simTime));
+        state.currentRate = Math.abs(netPassed) / effectiveWindow;
+        dashRate.textContent = state.currentRate.toFixed(1);
+
+        // 每 0.15 秒取樣一次寫入即時折線圖
+        if (state.simTime - lastSampleTime >= 0.15) {
+          lastSampleTime = state.simTime;
+          chartPoints.push({ t: state.simTime, rate: state.currentRate });
+
+          const chartCutoff = state.simTime - CHART_WINDOW_SEC - 1;
+          while (chartPoints.length > 0 && chartPoints[0].t < chartCutoff) {
+            chartPoints.shift();
+          }
+          while (chartMarkers.length > 0 && chartMarkers[0].t < chartCutoff) {
+            chartMarkers.shift();
+          }
+        }
+      }
+
+      function checkCrossing(prevU, currU, crossU) {
+        if (Math.abs(currU - prevU) > 0.5) return;
+        if (prevU < crossU && currU >= crossU) {
+          crossingEvents.push({ t: state.simTime, sign: 1 });
+          state.crossFlash = 1.0;
+        } else if (prevU > crossU && currU <= crossU) {
+          crossingEvents.push({ t: state.simTime, sign: -1 });
+          state.crossFlash = 1.0;
+        }
+      }
+
+      // ==========================================
+      // 7. 導線模擬繪圖（3D 投影與課本經典美學）
+      // ==========================================
+      function drawThickArrow(x1, y1, x2, y2, color, shaftWidth, headLength, headWidth) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy);
+        if (len < 1) return;
+        const angle = Math.atan2(dy, dx);
+
+        ctx.save();
+        ctx.translate(x1, y1);
+        ctx.rotate(angle);
+        ctx.fillStyle = color;
+
+        const bodyLen = Math.max(0, len - headLength);
+        ctx.beginPath();
+        ctx.moveTo(0, -shaftWidth / 2);
+        ctx.lineTo(bodyLen, -shaftWidth / 2);
+        ctx.lineTo(bodyLen, -headWidth / 2);
+        ctx.lineTo(len, 0);
+        ctx.lineTo(bodyLen, headWidth / 2);
+        ctx.lineTo(bodyLen, shaftWidth / 2);
+        ctx.lineTo(0, shaftWidth / 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawCylinder() {
+        const { leftX, rightX, centerY, radiusY, radiusX, topY, bottomY } = wireGeom;
+
+        const cylGrad = ctx.createLinearGradient(0, topY, 0, bottomY);
+        cylGrad.addColorStop(0.0, '#d8dde3');
+        cylGrad.addColorStop(0.22, '#f8fafc');
+        cylGrad.addColorStop(0.55, '#eef2f6');
+        cylGrad.addColorStop(0.85, '#cbd5e1');
+        cylGrad.addColorStop(1.0, '#b8c2cc');
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(leftX, centerY, radiusX, radiusY, 0, Math.PI * 0.5, Math.PI * 1.5);
+        ctx.lineTo(rightX, topY);
+        ctx.ellipse(rightX, centerY, radiusX, radiusY, 0, Math.PI * 1.5, Math.PI * 0.5);
+        ctx.lineTo(leftX, bottomY);
+        ctx.closePath();
+
+        ctx.fillStyle = cylGrad;
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#94a3b8';
+        ctx.stroke();
+
+        const capGrad = ctx.createLinearGradient(rightX - radiusX, topY, rightX + radiusX, bottomY);
+        capGrad.addColorStop(0, '#f1f5f9');
+        capGrad.addColorStop(1, '#d1d9e2');
+        ctx.beginPath();
+        ctx.ellipse(rightX, centerY, radiusX, radiusY, 0, 0, Math.PI * 2);
+        ctx.fillStyle = capGrad;
+        ctx.fill();
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawCrossSection() {
+        const { crossX, centerY, radiusX, radiusY } = wireGeom;
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(crossX, centerY, radiusX * 1.05, radiusY, 0, 0, Math.PI * 2);
+
+        const flashAlpha = 0.08 + state.crossFlash * 0.16;
+        ctx.fillStyle = `rgba(14, 165, 233, ${flashAlpha})`;
+        ctx.fill();
+
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.6 + state.crossFlash * 0.7;
+        ctx.strokeStyle = state.crossFlash > 0.1
+          ? `rgba(2, 132, 199, ${0.6 + state.crossFlash * 0.4})`
+          : '#8c96a3';
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawAtoms() {
+        if (state.mode !== 'micro') return;
+        const { leftX, width, centerY, radiusY, radiusX } = wireGeom;
+        const r = MATERIALS[state.materialKey].atomRadius;
+
+        ctx.save();
+        for (const atom of atoms) {
+          const vibX = Math.sin(state.simTime * 5 + atom.phase) * 1.1;
+          const vibY = Math.cos(state.simTime * 5.5 + atom.phase) * 1.1;
+          const x = leftX + atom.u * width + atom.z * radiusX * 0.25 + vibX;
+          const y = centerY + atom.y * radiusY + vibY;
+
+          const grad = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r);
+          grad.addColorStop(0, '#f1f5f9');
+          grad.addColorStop(0.7, '#cbd5e1');
+          grad.addColorStop(1, '#94a3b8');
+
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fillStyle = grad;
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = '#94a3b8';
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawTracePath() {
+        if (state.mode !== 'micro' || !state.traceSingle || tracePath.length < 2) return;
+        const { leftX, width, centerY, radiusY } = wireGeom;
+
+        ctx.save();
+        ctx.beginPath();
+        for (let i = 0; i < tracePath.length; i++) {
+          const px = leftX + tracePath[i].u * width;
+          const py = centerY + tracePath[i].y * radiusY;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = 'rgba(249, 115, 22, 0.85)';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawElectrons() {
+        const { leftX, width, centerY, radiusY, radiusX, crossX } = wireGeom;
+        // 依 3D 深度 z 排序，讓遠處的電子先畫、近處的後畫
+        const sorted = [...electrons].sort((a, b) => a.z - b.z);
+        const baseERadius = Math.max(5.8, Math.min(8.2, ch * 0.02));
+
+        for (const e of sorted) {
+          // 3D 圓柱投影：z 軸微調 x 位置與大小，呈現立體層次
+          const depthScale = 0.88 + (e.z + 1) * 0.12;
+          const eRadius = baseERadius * depthScale;
+          const x = leftX + e.u * width + e.z * radiusX * 0.35;
+          const y = centerY + e.y * radiusY;
+
+          // 判斷是否位於截面附近或右側（還原原圖深藍立體陰影效果）
+          const normX = (x - crossX) / (radiusX * 1.15);
+          const normY = (y - centerY) / radiusY;
+          const inCross = (normX * normX + normY * normY) <= 1.0;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(x, y, eRadius, 0, Math.PI * 2);
+
+          if (state.mode === 'micro' && state.traceSingle && e.isTracked) {
+            // 追蹤中的電子改為亮橘色
+            ctx.fillStyle = '#f97316';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+          } else if (inCross) {
+            ctx.fillStyle = '#0284c7';
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(x, y, eRadius, Math.PI * 0.55, Math.PI * 1.45);
+            ctx.fillStyle = '#7dd3fc';
+            ctx.fill();
+          } else {
+            const grad = ctx.createRadialGradient(x - eRadius * 0.3, y - eRadius * 0.3, 1, x, y, eRadius);
+            grad.addColorStop(0, '#bae6fd');
+            grad.addColorStop(0.5, '#5cc3ec');
+            grad.addColorStop(1, '#38bdf8');
+            ctx.fillStyle = grad;
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // 課本示意模式：繪製電子小方向箭頭
+          if (state.mode === 'textbook' && state.voltage > 0) {
+            const dir = state.polarity;
+            const ax1 = x + dir * (eRadius + 3);
+            const ax2 = ax1 + dir * (14 + Math.min(7, state.voltage * 0.5));
+            drawThickArrow(ax1, y, ax2, y, inCross ? '#0284c7' : '#6ec6ea', 2.3, 6, 6.5);
+          }
+        }
+      }
+
+      function drawCollisionFlashes() {
+        if (state.mode !== 'micro' || collisionFlashes.length === 0) return;
+        ctx.save();
+        for (const f of collisionFlashes) {
+          const radius = 5 + (1 - f.life) * 9;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, radius, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(249, 115, 22, ${f.life * 0.55})`;
+          ctx.fill();
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = `rgba(234, 88, 12, ${f.life * 0.85})`;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawAnnotations() {
+        const { leftX, rightX, radiusY, crossX, topY, bottomY } = wireGeom;
+
+        ctx.save();
+        const fontMain = Math.max(14, Math.min(18, cw * 0.023));
+        const fontLabel = Math.max(12, Math.min(15, cw * 0.019));
+
+        const topArrowY = Math.max(22, topY - 26);
+        const botArrowY = Math.min(ch - 20, bottomY + 26);
+        const arrowSpan = Math.min(84, cw * 0.11);
+        const arrowCenterX = leftX + (rightX - leftX) * 0.22;
+
+        // 1. 上方藍色粗箭頭 + 「電子流動」
+        if (state.voltage > 0) {
+          const ex1 = arrowCenterX - (arrowSpan / 2) * state.polarity;
+          const ex2 = arrowCenterX + (arrowSpan / 2) * state.polarity;
+          drawThickArrow(ex1, topArrowY, ex2, topArrowY, '#26a9e0', 7, 18, 16);
+        }
+        ctx.font = `700 ${fontMain}px "Noto Sans TC", sans-serif`;
+        ctx.fillStyle = state.voltage > 0 ? '#1c9cd6' : '#94a3b8';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(state.voltage > 0 ? '電子流動' : '電子無淨流動', arrowCenterX + arrowSpan / 2 + 10, topArrowY);
+
+        // 2. 下方粉紅色粗箭頭 + 「電流」
+        const cDir = -state.polarity;
+        if (state.voltage > 0) {
+          const cx1 = arrowCenterX - (arrowSpan / 2) * cDir;
+          const cx2 = arrowCenterX + (arrowSpan / 2) * cDir;
+          drawThickArrow(cx1, botArrowY, cx2, botArrowY, '#f06a7c', 7, 18, 16);
+        }
+        ctx.fillStyle = state.voltage > 0 ? '#e85d70' : '#94a3b8';
+        ctx.fillText(state.voltage > 0 ? '電流' : '電流 = 0 A', arrowCenterX + arrowSpan / 2 + 10, botArrowY);
+
+        // 3. 標註：電子、截面（含即時顆/秒）、導線
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.1;
+        ctx.font = `600 ${fontLabel}px "Noto Sans TC", sans-serif`;
+        ctx.textAlign = 'center';
+
+        // 「電子」
+        ctx.fillStyle = '#1c9cd6';
+        ctx.fillText('電子', crossX, topArrowY);
+        ctx.beginPath();
+        ctx.moveTo(crossX, topArrowY + 11);
+        ctx.lineTo(crossX, topY + radiusY * 0.30);
+        ctx.stroke();
+
+        // 「截面」與即時每秒通過量標籤
+        ctx.fillStyle = '#0369a1';
+        ctx.fillText(`截面 (${state.currentRate.toFixed(1)} 顆/秒)`, crossX, botArrowY);
+        ctx.beginPath();
+        ctx.moveTo(crossX, botArrowY - 12);
+        ctx.lineTo(crossX, bottomY - 10);
+        ctx.stroke();
+
+        // 「導線」
+        const wireLabelX = rightX - (rightX - crossX) * 0.28;
+        ctx.fillStyle = '#334155';
+        ctx.fillText('導線', wireLabelX, botArrowY);
+        ctx.beginPath();
+        ctx.moveTo(wireLabelX, botArrowY - 12);
+        ctx.lineTo(wireLabelX, bottomY);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // ==========================================
+      // 8. 下方即時折線圖繪製（最近 30 秒 + 變因標記）
+      // ==========================================
+      function drawChart() {
+        chartCtx.clearRect(0, 0, chartW, chartH);
+
+        const padL = 44;
+        const padR = 16;
+        const padT = 22;
+        const padB = 26;
+        const plotW = Math.max(10, chartW - padL - padR);
+        const plotH = Math.max(10, chartH - padT - padB);
+
+        // 自動適應縱軸上限（最小 15 顆/秒，向上取 5 的倍數）
+        let maxRate = 15;
+        for (const p of chartPoints) {
+          if (p.rate > maxRate) maxRate = p.rate;
+        }
+        const yMax = Math.ceil(maxRate / 5) * 5;
+
+        const tEnd = Math.max(CHART_WINDOW_SEC, state.simTime);
+        const tStart = tEnd - CHART_WINDOW_SEC;
+
+        const mapX = (t) => padL + ((t - tStart) / CHART_WINDOW_SEC) * plotW;
+        const mapY = (r) => padT + plotH - (Math.min(r, yMax) / yMax) * plotH;
+
+        // 水平網格線與 Y 軸刻度
+        chartCtx.save();
+        chartCtx.font = '11px "Inter", "Noto Sans TC", sans-serif';
+        chartCtx.fillStyle = '#64748b';
+        chartCtx.textAlign = 'right';
+        chartCtx.textBaseline = 'middle';
+
+        const ySteps = 3;
+        for (let i = 0; i <= ySteps; i++) {
+          const val = (yMax / ySteps) * i;
+          const y = mapY(val);
+          chartCtx.strokeStyle = i === 0 ? '#cbd5e1' : '#e2e8f0';
+          chartCtx.lineWidth = 1;
+          chartCtx.beginPath();
+          chartCtx.moveTo(padL, y);
+          chartCtx.lineTo(padL + plotW, y);
+          chartCtx.stroke();
+          chartCtx.fillText(val.toFixed(0), padL - 6, y);
+        }
+
+        // Y 軸單位說明
+        chartCtx.textAlign = 'left';
+        chartCtx.fillStyle = '#475569';
+        chartCtx.fillText('顆/秒', 6, 11);
+
+        // X 軸時間標籤
+        chartCtx.textAlign = 'center';
+        chartCtx.textBaseline = 'top';
+        chartCtx.fillStyle = '#64748b';
+        for (let s = 0; s <= 30; s += 10) {
+          const x = padL + (s / 30) * plotW;
+          const label = s === 30 ? '現在' : `-${30 - s}秒`;
+          chartCtx.fillText(label, x, padT + plotH + 7);
+        }
+
+        // 繪製變因調整的垂直虛線與標籤
+        for (const m of chartMarkers) {
+          if (m.t < tStart || m.t > tEnd) continue;
+          const mx = mapX(m.t);
+          chartCtx.save();
+          chartCtx.setLineDash([4, 3]);
+          chartCtx.strokeStyle = 'rgba(245, 158, 11, 0.75)';
+          chartCtx.lineWidth = 1.2;
+          chartCtx.beginPath();
+          chartCtx.moveTo(mx, padT);
+          chartCtx.lineTo(mx, padT + plotH);
+          chartCtx.stroke();
+          chartCtx.setLineDash([]);
+
+          // 標籤膠囊背景
+          chartCtx.font = '600 10px "Noto Sans TC", sans-serif';
+          const tw = chartCtx.measureText(m.label).width + 8;
+          const lx = Math.max(padL, Math.min(padL + plotW - tw, mx - tw / 2));
+          chartCtx.fillStyle = '#fef3c7';
+          chartCtx.fillRect(lx, 4, tw, 15);
+          chartCtx.strokeStyle = '#fcd34d';
+          chartCtx.lineWidth = 0.8;
+          chartCtx.strokeRect(lx, 4, tw, 15);
+
+          chartCtx.fillStyle = '#92400e';
+          chartCtx.textAlign = 'center';
+          chartCtx.textBaseline = 'middle';
+          chartCtx.fillText(m.label, lx + tw / 2, 11.5);
+          chartCtx.restore();
+        }
+
+        // 繪製折線與下方微漸層填色
+        if (chartPoints.length >= 2) {
+          chartCtx.beginPath();
+          let started = false;
+          let firstX = padL;
+          let lastX = padL;
+
+          for (const p of chartPoints) {
+            if (p.t < tStart) continue;
+            const px = mapX(p.t);
+            const py = mapY(p.rate);
+            if (!started) {
+              chartCtx.moveTo(px, py);
+              firstX = px;
+              started = true;
+            } else {
+              chartCtx.lineTo(px, py);
+            }
+            lastX = px;
+          }
+
+          if (started) {
+            chartCtx.strokeStyle = '#0284c7';
+            chartCtx.lineWidth = 2.4;
+            chartCtx.lineJoin = 'round';
+            chartCtx.stroke();
+
+            // 面積漸層
+            chartCtx.lineTo(lastX, padT + plotH);
+            chartCtx.lineTo(firstX, padT + plotH);
+            chartCtx.closePath();
+            const areaGrad = chartCtx.createLinearGradient(0, padT, 0, padT + plotH);
+            areaGrad.addColorStop(0, 'rgba(14, 165, 233, 0.22)');
+            areaGrad.addColorStop(1, 'rgba(14, 165, 233, 0.01)');
+            chartCtx.fillStyle = areaGrad;
+            chartCtx.fill();
+
+            // 最新資料點圓點
+            const latest = chartPoints[chartPoints.length - 1];
+            chartCtx.beginPath();
+            chartCtx.arc(mapX(latest.t), mapY(latest.rate), 3.8, 0, Math.PI * 2);
+            chartCtx.fillStyle = '#0284c7';
+            chartCtx.fill();
+            chartCtx.lineWidth = 1.5;
+            chartCtx.strokeStyle = '#ffffff';
+            chartCtx.stroke();
+          }
+        }
+        chartCtx.restore();
+      }
+
+      // ==========================================
+      // 9. 主動畫迴圈
+      // ==========================================
+      let lastTime = 0;
+
+      function animate(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+        lastTime = timestamp;
+
+        updateSimulation(dt);
+
+        ctx.clearRect(0, 0, cw, ch);
+        drawCylinder();
+        drawCrossSection();
+        drawAtoms();
+        drawTracePath();
+        drawElectrons();
+        drawCollisionFlashes();
+        drawAnnotations();
+
+        drawChart();
+
+        requestAnimationFrame(animate);
+      }
+
+      // ==========================================
+      // 10. 互動事件監聽
+      // ==========================================
+      function setMode(newMode) {
+        state.mode = newMode;
+        const isMicro = newMode === 'micro';
+
+        if (isMicro) {
+          btnModeMicro.className = 'px-3 py-2 text-sm font-bold rounded-lg transition-all duration-200 bg-white text-sky-700 shadow-sm';
+          btnModeTextbook.className = 'px-3 py-2 text-sm font-bold rounded-lg transition-all duration-200 text-slate-600 hover:text-slate-900';
+          modeBadge.textContent = '微觀阻礙模式';
+          modeBadge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold bg-amber-100 text-amber-800';
+          legendAtom.classList.remove('hidden');
+          traceToggleWrap.classList.remove('hidden');
+        } else {
+          btnModeTextbook.className = 'px-3 py-2 text-sm font-bold rounded-lg transition-all duration-200 bg-white text-sky-700 shadow-sm';
+          btnModeMicro.className = 'px-3 py-2 text-sm font-bold rounded-lg transition-all duration-200 text-slate-600 hover:text-slate-900';
+          modeBadge.textContent = '課本示意模式';
+          modeBadge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold bg-sky-100 text-sky-800';
+          legendAtom.classList.add('hidden');
+          traceToggleWrap.classList.add('hidden');
+        }
+
+        tracePath = [];
+        updatePhysics();
+      }
+
+      btnModeTextbook.addEventListener('click', () => setMode('textbook'));
+      btnModeMicro.addEventListener('click', () => setMode('micro'));
+
+      chkTrace.addEventListener('change', (e) => {
+        state.traceSingle = e.target.checked;
+        tracePath = [];
+      });
+
+      btnPolarity.addEventListener('click', () => {
+        state.polarity *= -1;
+        addChartMarker('方向反轉');
+        updatePhysics();
+      });
+
+      btnPlayPause.addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        if (state.isPlaying) {
+          iconPause.classList.remove('hidden');
+          iconPlay.classList.add('hidden');
+          txtPlayPause.textContent = '暫停';
+        } else {
+          iconPause.classList.add('hidden');
+          iconPlay.classList.remove('hidden');
+          txtPlayPause.textContent = '繼續';
+        }
+      });
+
+      btnClearChart.addEventListener('click', () => {
+        chartPoints = [];
+        chartMarkers = [];
+        crossingEvents = [];
+        state.currentRate = 0;
+        dashRate.textContent = '0.0';
+      });
+
+      sliderVoltage.addEventListener('input', (e) => {
+        state.voltage = parseFloat(e.target.value);
+        lblVoltage.textContent = `${state.voltage.toFixed(1)} V`;
+        addChartMarker(`${state.voltage.toFixed(1)}V`);
+        updatePhysics();
+      });
+
+      matButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const matKey = btn.dataset.mat;
+          if (state.materialKey === matKey) return;
+          state.materialKey = matKey;
+          const mat = MATERIALS[matKey];
+
+          matButtons.forEach((b) => {
+            if (b.dataset.mat === matKey) {
+              b.className = 'mat-btn px-2 py-2 rounded-xl border-2 border-sky-600 bg-sky-50 text-sky-900 text-sm font-bold transition text-center';
+            } else {
+              b.className = 'mat-btn px-2 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-semibold transition text-center';
+            }
+          });
+
+          lblSpeedTag.textContent = mat.speedLabel;
+          lblSpeedTag.className = `text-xs font-semibold px-2 py-0.5 rounded-md ${mat.speedBadgeClass}`;
+          matHint.innerHTML = mat.hint;
+          addChartMarker(mat.name);
+          updatePhysics();
+        });
+      });
+
+      thickButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const areaVal = parseFloat(btn.dataset.area);
+          if (state.areaMult === areaVal) return;
+          state.areaMult = areaVal;
+
+          thickButtons.forEach((b) => {
+            if (parseFloat(b.dataset.area) === areaVal) {
+              b.className = 'thick-btn px-1.5 py-2 rounded-xl border-2 border-sky-600 bg-sky-50 text-sky-900 text-xs font-bold transition text-center';
+            } else {
+              b.className = 'thick-btn px-1.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition text-center';
+            }
+          });
+
+          lblThickTag.textContent = AREA_LABELS[areaVal];
+          computeWireGeometry();
+          initAtoms();
+          initElectrons();
+          addChartMarker(AREA_LABELS[areaVal].replace(' ', ''));
+          updatePhysics();
+        });
+      });
+
+      window.addEventListener('resize', resizeCanvases);
+
+      // ==========================================
+      // 11. 初始化啟動
+      // ==========================================
+      window.onload = function () {
+        resizeCanvases();
+        initAtoms();
+        initElectrons();
+        updatePhysics();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
